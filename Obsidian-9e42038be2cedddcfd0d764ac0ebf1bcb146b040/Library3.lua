@@ -221,7 +221,7 @@ local Library = {
     Scheme = {
         BackgroundColor = Color3.fromRGB(15, 15, 15),
         MainColor = Color3.fromRGB(25, 25, 25),
-        AccentColor = Color3.fromRGB(143, 53, 255),
+        AccentColor = Color3.fromRGB(153, 0, 26	),
         OutlineColor = Color3.fromRGB(40, 40, 40),
         FontColor = Color3.new(1, 1, 1),
         Font = Font.fromEnum(Enum.Font.Code),
@@ -6156,7 +6156,7 @@ do
             if BoxIcon then
                 ButtonIcon = New("ImageLabel", {
                     Image = BoxIcon.Url,
-                    ImageColor3 = Color3.fromRGB(143, 53, 255),
+                    ImageColor3 = Color3.fromRGB(153, 0, 26	),
                     ImageRectOffset = BoxIcon.ImageRectOffset,
                     ImageRectSize = BoxIcon.ImageRectSize,
                     ImageTransparency = 0.5,
@@ -6564,7 +6564,7 @@ function Library:Notify(...)
         Parent = TimerHolder,
     })
     TimerFill = New("Frame", {
-        BackgroundColor3 = Color3.fromRGB(143, 53, 255),
+        BackgroundColor3 = Color3.fromRGB(153, 0, 26	),
         Size = UDim2.fromScale(1, 1),
         Parent = TimerBar,
     })
@@ -6715,7 +6715,7 @@ function Library:CreateWindow(WindowInfo)
             })
         )
         Library:AddOutline(MainFrame)
-        local NeonColor = Color3.fromRGB(143, 53, 255)
+        local NeonColor = Color3.fromRGB(153, 0, 26	)
         local GlowLayers = {
             { Thickness = 1,   Transparency = 0.15 },
             { Thickness = 1.5, Transparency = 0.4 },
@@ -7250,7 +7250,7 @@ function Library:CreateWindow(WindowInfo)
             if Icon then
                 TabIcon = New("ImageLabel", {
                     Image = Icon.Url,
-                    ImageColor3 = Color3.fromRGB(143, 53, 255),
+                    ImageColor3 = Color3.fromRGB(153, 0, 26	),
                     ImageRectOffset = Icon.ImageRectOffset,
                     ImageRectSize = Icon.ImageRectSize,
                     ImageTransparency = 0.5,
@@ -7602,7 +7602,7 @@ function Library:CreateWindow(WindowInfo)
                 if BoxIcon then
                     New("ImageLabel", {
                         Image = BoxIcon.Url,
-                        ImageColor3 = Color3.fromRGB(143, 53, 255),
+                        ImageColor3 = Color3.fromRGB(153, 0, 26	),
                         ImageRectOffset = BoxIcon.ImageRectOffset,
                         ImageRectSize = BoxIcon.ImageRectSize,
                         Position = UDim2.fromOffset(6, 6),
@@ -7903,7 +7903,7 @@ function Library:CreateWindow(WindowInfo)
                 if BoxIcon then
                     ButtonIcon = New("ImageLabel", {
                         Image = BoxIcon.Url,
-                        ImageColor3 = Color3.fromRGB(143, 53, 255),
+                        ImageColor3 = Color3.fromRGB(153, 0, 26	),
                         ImageRectOffset = BoxIcon.ImageRectOffset,
                         ImageRectSize = BoxIcon.ImageRectSize,
                         ImageTransparency = 0.5,
@@ -8243,7 +8243,7 @@ function Library:CreateWindow(WindowInfo)
             if Icon then
                 TabIcon = New("ImageLabel", {
                     Image = Icon.Url,
-                    ImageColor3 = Color3.fromRGB(143, 53, 255),
+                    ImageColor3 = Color3.fromRGB(153, 0, 26	),
                     ImageRectOffset = Icon.ImageRectOffset,
                     ImageRectSize = Icon.ImageRectSize,
                     ImageTransparency = 0.5,
@@ -8832,7 +8832,7 @@ function Library:CreateWindow(WindowInfo)
             local ProgressBar
             if WaitTime > 0 then
                 ProgressBar = New("Frame", {
-                    BackgroundColor3 = Color3.fromRGB(143, 53, 255),
+                    BackgroundColor3 = Color3.fromRGB(153, 0, 26	),
                     BorderSizePixel = 0,
                     Position = UDim2.new(0, 0, 1, -2),
                     Size = UDim2.new(0, 0, 0, 2),
@@ -9105,7 +9105,7 @@ function Library:CreateWindow(WindowInfo)
     end)
 
     do
-        local ToggleBtnTexture = "rbxassetid://87227163199096"
+        local ToggleBtnTexture = "rbxassetid://86057591027844"
         local ToggleBtnSize = 56
         local ToggleBtnIconSize = 56
 
@@ -9450,7 +9450,7 @@ function Library:CreateLoading(LoadingInfo)
     table.insert(Library.Corners, New("UICorner", { CornerRadius = UDim.new(0, Library.CornerRadius / 2), Parent = SliderBar }))
 
     local SliderFill = New("Frame", {
-        BackgroundColor3 = Color3.fromRGB(143, 53, 255),
+        BackgroundColor3 = Color3.fromRGB(153, 0, 26	),
         BorderSizePixel = 0,
         Size = UDim2.fromScale(0, 1),
         Parent = SliderBar,
