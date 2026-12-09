@@ -9105,7 +9105,7 @@ function Library:CreateWindow(WindowInfo)
     end)
 
     do
-        local ToggleBtnTexture = "rbxassetid://86057591027844"
+        local ToggleBtnTexture = "rbxassetid://131857987570516"
         local ToggleBtnSize = 56
         local ToggleBtnIconSize = 56
 
