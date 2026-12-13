@@ -9107,7 +9107,7 @@ function Library:CreateWindow(WindowInfo)
     do
         local ToggleBtnTexture = "rbxassetid://131857987570516"
         local ToggleBtnSize = 42
-        local ToggleBtnIconSize = 21
+        local ToggleBtnIconSize = 38
 
         local ToggleBtnFrame = New("ImageButton", {
             AnchorPoint = Vector2.new(0.5, 0),
