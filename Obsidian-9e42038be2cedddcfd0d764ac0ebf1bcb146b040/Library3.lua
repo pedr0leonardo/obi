@@ -3279,6 +3279,223 @@ local BaseGroupbox = {}
 do
     local Funcs = {}
 
+    --// Toggle config panels \\--
+    -- A collapsible box that opens underneath a toggle/checkbox, holding its own settings.
+    --   local Cfg = Toggles.AutoFarm:AddConfig({ DefaultOpen = false, AutoOpen = false })
+    --   Cfg:AddSlider("FarmRange", { Text = "Range", Default = 10, Min = 1, Max = 50, Rounding = 0 })
+    --   Cfg:AddToggle("FarmBosses", { Text = "Include bosses" })
+    -- Anything a groupbox can hold works (toggles, sliders, dropdowns, inputs, buttons, labels, dividers).
+    local ConfigIcon = Library:GetIcon("chevron-right")
+    local CONFIG_TWEEN = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+    local function AttachConfigPanel(Toggle, Groupbox, Container, Label)
+        function Toggle:AddConfig(Info)
+            if Toggle.Config then
+                return Toggle.Config
+            end
+            Info = typeof(Info) == "table" and Info or {}
+
+            -- Arrow on the left of the toggle: points right when closed, down when open.
+            local Row = Label.Parent
+            local ArrowX = Label.Position.X.Offset -- after the checkbox square, if there is one
+            local Shifted = true
+            local OpenButton
+            if ConfigIcon then
+                OpenButton = New("ImageButton", {
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    BackgroundTransparency = 1,
+                    Image = ConfigIcon.Url,
+                    ImageColor3 = "FontColor",
+                    ImageRectOffset = ConfigIcon.ImageRectOffset,
+                    ImageRectSize = ConfigIcon.ImageRectSize,
+                    ImageTransparency = 0.4,
+                    Position = UDim2.new(0, ArrowX, 0.5, 0),
+                    Size = UDim2.fromOffset(16, 16),
+                    Parent = Row,
+                })
+            else
+                OpenButton = New("TextButton", {
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0, ArrowX, 0.5, 0),
+                    Size = UDim2.fromOffset(16, 16),
+                    Text = ">",
+                    TextSize = 14,
+                    TextTransparency = 0.4,
+                    Parent = Row,
+                })
+            end
+            -- make room for the arrow
+            Label.Position = UDim2.new(Label.Position.X.Scale, Label.Position.X.Offset + 20, Label.Position.Y.Scale, Label.Position.Y.Offset)
+            Label.Size = UDim2.new(Label.Size.X.Scale, Label.Size.X.Offset - 20, Label.Size.Y.Scale, Label.Size.Y.Offset)
+
+            local Panel = New("Frame", {
+                BackgroundColor3 = "BackgroundColor",
+                ClipsDescendants = true,
+                Size = UDim2.new(1, 0, 0, 0),
+                Visible = false,
+                Parent = Container,
+            })
+            New("UICorner", {
+                CornerRadius = UDim.new(0, Library.CornerRadius),
+                Parent = Panel,
+            })
+            New("UIStroke", {
+                Color = "OutlineColor",
+                Parent = Panel,
+            })
+            New("Frame", { -- accent strip down the left edge
+                BackgroundColor3 = "AccentColor",
+                BorderSizePixel = 0,
+                Position = UDim2.fromOffset(0, 6),
+                Size = UDim2.new(0, 2, 1, -12),
+                Parent = Panel,
+            })
+            local Inner = New("Frame", {
+                BackgroundTransparency = 1,
+                Position = UDim2.fromOffset(10, 8),
+                Size = UDim2.new(1, -18, 0, 0),
+                Parent = Panel,
+            })
+            local List = New("UIListLayout", {
+                Padding = UDim.new(0, 8),
+                Parent = Inner,
+            })
+
+            local Config = {
+                Open = false,
+                Holder = Panel,
+                Container = Inner,
+                Elements = {},
+                DependencyBoxes = {},
+                Tab = Groupbox.Tab,
+                IsDialog = Groupbox.IsDialog,
+                IsKeyTab = Groupbox.IsKeyTab,
+            }
+
+            local function TargetHeight()
+                return (List.AbsoluteContentSize.Y / Library.DPIScale) + 16
+            end
+
+            local ActiveTween
+            function Config:Resize()
+                Inner.Size = UDim2.new(1, -18, 0, List.AbsoluteContentSize.Y / Library.DPIScale)
+                if Config.Open and not ActiveTween then
+                    Panel.Size = UDim2.new(1, 0, 0, TargetHeight())
+                end
+                Groupbox:Resize()
+            end
+
+            function Config:SetOpen(Open: boolean, Instant: boolean?)
+                Open = Open and true or false
+                if Config.Open == Open and (Open == Panel.Visible) then
+                    return
+                end
+                Config.Open = Open
+                if ActiveTween then
+                    ActiveTween:Cancel()
+                    ActiveTween = nil
+                end
+
+                if ConfigIcon then
+                    TweenService:Create(OpenButton, CONFIG_TWEEN, {
+                        Rotation = Open and 90 or 0,
+                        ImageTransparency = Open and 0 or 0.4,
+                    }):Play()
+                else
+                    OpenButton.Text = Open and "v" or ">"
+                end
+
+                if Open then
+                    Panel.Visible = true
+                    task.defer(function() -- let the layout measure its contents first
+                        if not Config.Open then
+                            return
+                        end
+                        Inner.Size = UDim2.new(1, -18, 0, List.AbsoluteContentSize.Y / Library.DPIScale)
+                        local Goal = UDim2.new(1, 0, 0, TargetHeight())
+                        if Instant or Library.Unloaded then
+                            Panel.Size = Goal
+                            Groupbox:Resize()
+                            return
+                        end
+                        ActiveTween = TweenService:Create(Panel, CONFIG_TWEEN, { Size = Goal })
+                        ActiveTween.Completed:Once(function()
+                            ActiveTween = nil
+                            Config:Resize()
+                        end)
+                        ActiveTween:Play()
+                    end)
+                else
+                    if Instant or Library.Unloaded then
+                        Panel.Size = UDim2.new(1, 0, 0, 0)
+                        Panel.Visible = false
+                        Groupbox:Resize()
+                        return
+                    end
+                    ActiveTween = TweenService:Create(Panel, CONFIG_TWEEN, { Size = UDim2.new(1, 0, 0, 0) })
+                    ActiveTween.Completed:Once(function(State)
+                        ActiveTween = nil
+                        if State == Enum.PlaybackState.Completed and not Config.Open then
+                            Panel.Visible = false
+                            Groupbox:Resize()
+                        end
+                    end)
+                    ActiveTween:Play()
+                end
+            end
+
+            function Config:Toggle()
+                Config:SetOpen(not Config.Open)
+            end
+
+            function Config:SetVisible(Visible: boolean)
+                OpenButton.Visible = Visible
+                local Shift = Visible and 20 or -20
+                if Visible ~= Shifted then
+                    Shifted = Visible
+                    Label.Position = UDim2.new(Label.Position.X.Scale, Label.Position.X.Offset + Shift, Label.Position.Y.Scale, Label.Position.Y.Offset)
+                    Label.Size = UDim2.new(Label.Size.X.Scale, Label.Size.X.Offset - Shift, Label.Size.Y.Scale, Label.Size.Y.Offset)
+                end
+                if not Visible then
+                    Config:SetOpen(false, true)
+                end
+            end
+
+            -- keep the parent groupbox sized correctly while the panel animates
+            Panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+                Groupbox:Resize()
+            end)
+            List:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+                if Config.Open then
+                    Config:Resize()
+                end
+            end)
+
+            OpenButton.MouseButton1Click:Connect(function()
+                Config:Toggle()
+            end)
+
+            -- AutoOpen: panel follows the toggle (opens when switched on, closes when off)
+            if Info.AutoOpen then
+                local SetValue = Toggle.SetValue
+                function Toggle:SetValue(Value)
+                    SetValue(Toggle, Value)
+                    Config:SetOpen(Toggle.Value)
+                end
+            end
+
+            setmetatable(Config, BaseGroupbox)
+            Toggle.Config = Config
+
+            if Info.DefaultOpen or (Info.AutoOpen and Toggle.Value) then
+                Config:SetOpen(true, true)
+            end
+
+            return Config
+        end
+    end
+
 
     function Funcs:AddCollapsibleGroupbox(Side, Name, IconName, DefaultOpen)
         DefaultOpen = DefaultOpen ~= false
@@ -4014,6 +4231,7 @@ do
 
         Toggle.TextLabel = Label
         Toggle.Container = Container
+        AttachConfigPanel(Toggle, Groupbox, Container, Label)
         setmetatable(Toggle, BaseAddons)
 
         Toggle.Holder = Button
@@ -4237,6 +4455,7 @@ do
 
         Toggle.TextLabel = Label
         Toggle.Container = Container
+        AttachConfigPanel(Toggle, Groupbox, Container, Label)
         setmetatable(Toggle, BaseAddons)
 
         Toggle.Holder = Button
