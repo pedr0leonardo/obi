@@ -221,7 +221,7 @@ local Library = {
     Scheme = {
         BackgroundColor = Color3.fromRGB(15, 15, 15),
         MainColor = Color3.fromRGB(25, 25, 25),
-        AccentColor = Color3.fromRGB(153, 0, 26	),
+        AccentColor = Color3.fromRGB(229, 23, 47),
         OutlineColor = Color3.fromRGB(40, 40, 40),
         FontColor = Color3.new(1, 1, 1),
         Font = Font.fromEnum(Enum.Font.Code),
@@ -10641,8 +10641,11 @@ do
         Library.Remote = Remote
         local SessionId = Hb.sid or HttpService:GenerateGUID(false)
 
+        -- Tell the website the script closed, and keep the plain heartbeat
+        -- off so the player stops counting as online.
         Library:OnUnload(function()
-            Hb.remote = false
+            Hb.remote = true
+            task.spawn(Post, Base .. "/api/remote/sync", { t = Token, sid = SessionId, bye = true })
         end)
 
         task.spawn(function()
@@ -10703,12 +10706,13 @@ do
                     end
                 else
                     Failures += 1
-                    Hb.remote = false -- let the plain heartbeat keep the player counted
+                    if not Library.Unloaded then
+                        Hb.remote = false -- let the plain heartbeat keep the player counted
+                    end
                     Wait = math.min(30 * Failures, 120)
                 end
                 task.wait(Wait)
             end
-            Hb.remote = false
         end)
     end
 
