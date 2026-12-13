@@ -1010,6 +1010,14 @@ function Library:SetDPIScale(DPIScale: number)
     end
 end
 
+-- Creation order of tabs and groupboxes, so the website panel lists them in
+-- the same order as the in-game menu.
+local OrderCounter = 0
+function Library:NextOrder(): number
+    OrderCounter += 1
+    return OrderCounter
+end
+
 function Library:GiveSignal(Connection: RBXScriptConnection | RBXScriptSignal)
     local ConnectionType = typeof(Connection)
     if Connection and (ConnectionType == "RBXScriptConnection" or ConnectionType == "RBXScriptSignal") then
@@ -3288,6 +3296,94 @@ do
     local ConfigIcon = Library:GetIcon("chevron-right")
     local CONFIG_TWEEN = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
+    -- Hover feedback for toggle/checkbox rows: the label brightens and the
+    -- switch/box outline lights up while the mouse is over the row.
+    -- Hover feedback for sliders, dropdowns and text boxes: the outline lightens
+    -- on hover, and a focused text box takes the accent colour.
+    local function AddFieldHover(Element, Target, Extra)
+        local function Paint(Color, Instant)
+            local Stroke = Target:FindFirstChildOfClass("UIStroke")
+            local Goal = Stroke and { Color = Color } or { BorderColor3 = Color }
+            local Object = Stroke or Target
+            if Instant then
+                for K, V in Goal do
+                    Object[K] = V
+                end
+            else
+                TweenService:Create(Object, Library.TweenInfo, Goal):Play()
+            end
+        end
+        local function Rest()
+            if Library.Unloaded then
+                return
+            end
+            Paint(Library.Scheme.OutlineColor)
+            if Extra then
+                TweenService:Create(Extra, Library.TweenInfo, { ImageTransparency = 0.5 }):Play()
+            end
+        end
+        local IsBox = Target:IsA("TextBox")
+        Target.MouseEnter:Connect(function()
+            if Element.Disabled or Library.Unloaded then
+                return
+            end
+            if IsBox and Target:IsFocused() then
+                return
+            end
+            Paint(Library:GetLighterColor(Library.Scheme.OutlineColor))
+            if Extra then
+                TweenService:Create(Extra, Library.TweenInfo, { ImageTransparency = 0 }):Play()
+            end
+        end)
+        Target.MouseLeave:Connect(function()
+            if IsBox and Target:IsFocused() then
+                return
+            end
+            Rest()
+        end)
+        if IsBox then
+            Target.Focused:Connect(function()
+                if Element.Disabled or Library.Unloaded then
+                    return
+                end
+                Paint(Library.Scheme.AccentColor)
+            end)
+            Target.FocusLost:Connect(Rest)
+        end
+    end
+
+    local function AddRowHover(Toggle, Row, Label, Stroke)
+        Row.MouseEnter:Connect(function()
+            if Toggle.Disabled or Library.Unloaded then
+                return
+            end
+            Toggle.Hovered = true
+            TweenService:Create(Label, Library.TweenInfo, {
+                TextTransparency = Toggle.Value and 0 or 0.15,
+            }):Play()
+            if Stroke and not Toggle.Value then
+                TweenService:Create(Stroke, Library.TweenInfo, {
+                    Color = Library:GetLighterColor(Library.Scheme.OutlineColor),
+                }):Play()
+            end
+        end)
+        Row.MouseLeave:Connect(function()
+            Toggle.Hovered = false
+            if Library.Unloaded then
+                return
+            end
+            if Stroke and Toggle.Variant ~= "Switch" then
+                -- checkbox outlines aren't reset by Display(), so restore them here
+                TweenService:Create(Stroke, Library.TweenInfo, {
+                    Color = Library.Scheme.OutlineColor,
+                }):Play()
+            end
+            if not Toggle.Disabled then
+                Toggle:Display()
+            end
+        end)
+    end
+
     local function AttachConfigPanel(Toggle, Groupbox, Container, Label)
         function Toggle:AddConfig(Info)
             if Toggle.Config then
@@ -3844,8 +3940,14 @@ do
 
                 Button.Tween = TweenService:Create(Button.Base, Library.TweenInfo, {
                     TextTransparency = 0,
+                    BackgroundColor3 = Library:GetLighterColor(Library.Scheme.MainColor),
                 })
                 Button.Tween:Play()
+                if Button.Stroke then
+                    TweenService:Create(Button.Stroke, Library.TweenInfo, {
+                        Color = Library.Scheme.AccentColor,
+                    }):Play()
+                end
             end)
             Button.Base.MouseLeave:Connect(function()
                 if Button.Disabled then
@@ -3854,8 +3956,14 @@ do
 
                 Button.Tween = TweenService:Create(Button.Base, Library.TweenInfo, {
                     TextTransparency = 0.4,
+                    BackgroundColor3 = Library.Scheme.MainColor,
                 })
                 Button.Tween:Play()
+                if Button.Stroke then
+                    TweenService:Create(Button.Stroke, Library.TweenInfo, {
+                        Color = Library.Scheme.OutlineColor,
+                    }):Play()
+                end
             end)
 
             Button.Base.MouseButton1Click:Connect(function()
@@ -4232,6 +4340,7 @@ do
         Toggle.TextLabel = Label
         Toggle.Container = Container
         AttachConfigPanel(Toggle, Groupbox, Container, Label)
+        AddRowHover(Toggle, Button, Label, CheckboxStroke)
         setmetatable(Toggle, BaseAddons)
 
         Toggle.Holder = Button
@@ -4456,6 +4565,7 @@ do
         Toggle.TextLabel = Label
         Toggle.Container = Container
         AttachConfigPanel(Toggle, Groupbox, Container, Label)
+        AddRowHover(Toggle, Button, Label, SwitchStroke)
         setmetatable(Toggle, BaseAddons)
 
         Toggle.Holder = Button
@@ -4648,6 +4758,7 @@ do
         Groupbox:Resize()
 
         Input.Holder = Holder
+        AddFieldHover(Input, Box)
         table.insert(Groupbox.Elements, Input)
 
         Input.Default = Input.Value
@@ -4941,6 +5052,7 @@ do
         Groupbox:Resize()
 
         Slider.Holder = Holder
+        AddFieldHover(Slider, Bar)
         table.insert(Groupbox.Elements, Slider)
 
         Slider.Default = Slider.Value
@@ -5397,6 +5509,7 @@ do
         Groupbox:Resize()
 
         Dropdown.Holder = Holder
+        AddFieldHover(Dropdown, Display, ArrowImage)
         table.insert(Groupbox.Elements, Dropdown)
 
         Dropdown.Default = Defaults
@@ -7882,6 +7995,9 @@ function Library:CreateWindow(WindowInfo)
             setmetatable(Groupbox, BaseGroupbox)
 
             Groupbox:Resize()
+            Groupbox.Name = Info.Name
+            Groupbox.Side = Info.Side
+            Groupbox.Order = Library:NextOrder()
             Tab.Groupboxes[Info.Name] = Groupbox
 
             return Groupbox
@@ -8268,12 +8384,17 @@ function Library:CreateWindow(WindowInfo)
                 end)
 
 
+                Tab.Name = Name
+                Tab.Order = Library:NextOrder()
                 Tabbox.Tabs[Name] = Tab
                 Tabbox:UpdateCorners()
 
                 return Tab
             end
 
+            Tabbox.Name = Info.Name
+            Tabbox.Side = Info.Side
+            Tabbox.Order = Library:NextOrder()
             if Info.Name then
                 Tab.Tabboxes[Info.Name] = Tabbox
             else
@@ -8401,6 +8522,8 @@ function Library:CreateWindow(WindowInfo)
         end)
         TabButton.MouseButton1Click:Connect(Tab.Show)
 
+        Tab.Name = Tab.Name or Name
+        Tab.Order = Library:NextOrder()
         Library.Tabs[Name] = Tab
 
         return Tab
@@ -8669,6 +8792,8 @@ function Library:CreateWindow(WindowInfo)
         Tab.Container = TabContainer
         setmetatable(Tab, BaseGroupbox)
 
+        Tab.Name = Tab.Name or Name
+        Tab.Order = Library:NextOrder()
         Library.Tabs[Name] = Tab
 
         return Tab
@@ -9430,6 +9555,14 @@ function Library:CreateWindow(WindowInfo)
         Library.IsRobloxFocused = false
     end))
 
+    -- Website link (dashboard control panel). Starts a moment later so the
+    -- script has time to add its tabs first.
+    task.delay(1, function()
+        if Library.StartRemote then
+            Library:StartRemote()
+        end
+    end)
+
     return Window
 end
 
@@ -10141,4 +10274,551 @@ Library:GiveSignal(Teams.ChildAdded:Connect(OnTeamChange))
 Library:GiveSignal(Teams.ChildRemoved:Connect(OnTeamChange))
 
 getgenv().Library = Library
+--// Website link \\--
+-- Connects the menu to the Crimson Hub dashboard (crimsonhub.space/dashboard):
+--   * the dashboard shows this session live and builds a matching control panel
+--   * changes made on the website are applied here, and changes here show there
+--   * configs can be saved to the player's account ("cloud configs")
+-- Only runs when the script was started through the Crimson Hub loader.
+-- Set Library.RemoteEnabled = false before CreateWindow to turn it off.
+do
+    local HttpService = cloneref(game:GetService("HttpService"))
+    local TeleportService = cloneref(game:GetService("TeleportService"))
+    local MarketplaceService = cloneref(game:GetService("MarketplaceService"))
+
+    -- Settings that belong to the menu itself, not the game features.
+    Library.CloudConfigIgnore = Library.CloudConfigIgnore
+        or {
+            MenuKeybind = true,
+            ThemeSelect = true,
+            FontColor = true,
+            MainColor = true,
+            BackgroundColor = true,
+            AccentColor = true,
+            OutlineColor = true,
+            CustomThemeName = true,
+            CustomThemeList = true,
+            ConfigName = true,
+            ConfigList = true,
+            CloudConfigName = true,
+            CloudConfigList = true,
+        }
+
+    local Stats = {}
+
+    -- Show a value on the dashboard, e.g. Library:SetStat("Coins", 15200)
+    function Library:SetStat(Name: string, Value: any)
+        Stats[tostring(Name)] = (typeof(Value) == "number" or typeof(Value) == "string") and Value or tostring(Value)
+    end
+
+    function Library:ClearStat(Name: string)
+        Stats[tostring(Name)] = nil
+    end
+
+    local function GetRequest()
+        local Env = getgenv and getgenv() or _G
+        return (Env.syn and Env.syn.request)
+            or (Env.http and Env.http.request)
+            or Env.http_request
+            or (Env.fluxus and Env.fluxus.request)
+            or Env.request
+    end
+
+    local function GetLink()
+        local Env = getgenv and getgenv() or _G
+        local Hb = Env.__CrimsonHeartbeat
+        if type(Hb) ~= "table" then
+            return nil
+        end
+        local Token = Hb.token or (type(Hb.url) == "string" and Hb.url:match("[?&]hb=([^&]+)"))
+        local Base = Hb.base or (type(Hb.url) == "string" and Hb.url:match("^(https?://[^/]+)"))
+        if not Token or not Base then
+            return nil
+        end
+        return Hb, Token, Base
+    end
+
+    local GameName
+    local function GetGameName()
+        if GameName then
+            return GameName
+        end
+        local Ok, Info = pcall(function()
+            return MarketplaceService:GetProductInfo(game.PlaceId)
+        end)
+        GameName = Ok and Info and Info.Name or "Roblox game"
+        return GameName
+    end
+
+    local function Post(Url: string, Body: { [string]: any })
+        local Request = GetRequest()
+        if not Request then
+            return nil, "Your executor doesn't support web requests."
+        end
+        local Ok, Response = pcall(Request, {
+            Url = Url,
+            Method = "POST",
+            Headers = { ["Content-Type"] = "application/json" },
+            Body = HttpService:JSONEncode(Body),
+        })
+        if not Ok or type(Response) ~= "table" then
+            return nil, "Couldn't reach crimsonhub.space."
+        end
+        local Decoded
+        pcall(function()
+            Decoded = HttpService:JSONDecode(Response.Body or "")
+        end)
+        if type(Decoded) ~= "table" then
+            return nil, "Couldn't reach crimsonhub.space."
+        end
+        if Decoded.ok == false then
+            return nil, Decoded.error or "Request failed."
+        end
+        return Decoded
+    end
+
+    --// Reading the menu \\--
+    local function IndexLookup()
+        local Lookup = {}
+        for Idx, Object in Toggles do
+            Lookup[Object] = Idx
+        end
+        for Idx, Object in Options do
+            Lookup[Object] = Idx
+        end
+        return Lookup
+    end
+
+    local function Sorted(Dict)
+        local List = {}
+        for _, Item in pairs(Dict or {}) do
+            if type(Item) == "table" then
+                table.insert(List, Item)
+            end
+        end
+        table.sort(List, function(A, B)
+            return (A.Order or 0) < (B.Order or 0)
+        end)
+        return List
+    end
+
+    local function ReadValue(Object)
+        local Type = Object.Type
+        if Type == "Toggle" then
+            return Object.Value == true
+        elseif Type == "Slider" then
+            return tonumber(Object.Value)
+        elseif Type == "Input" then
+            return tostring(Object.Value or "")
+        elseif Type == "Dropdown" then
+            if Object.Multi then
+                local List = {}
+                for Value, Active in pairs(Object.Value or {}) do
+                    if Active then
+                        table.insert(List, tostring(Value))
+                    end
+                end
+                table.sort(List)
+                return List
+            end
+            return Object.Value ~= nil and tostring(Object.Value) or nil
+        elseif Type == "ColorPicker" then
+            local Ok, Hex = pcall(function()
+                return "#" .. Object.Value:ToHex()
+            end)
+            return Ok and Hex or nil
+        end
+        return nil
+    end
+
+    local function WriteValue(Object, Value)
+        local Type = Object.Type
+        if Type == "Toggle" then
+            Object:SetValue(Value == true)
+        elseif Type == "Slider" then
+            local Number = tonumber(Value)
+            if Number then
+                Object:SetValue(math.clamp(Number, Object.Min or Number, Object.Max or Number))
+            end
+        elseif Type == "Input" then
+            Object:SetValue(tostring(Value or ""))
+        elseif Type == "Dropdown" then
+            if Object.Multi then
+                Object:SetValue(type(Value) == "table" and Value or {})
+            else
+                Object:SetValue(Value)
+            end
+        elseif Type == "ColorPicker" and type(Value) == "string" then
+            local Ok, Color = pcall(Color3.fromHex, Value)
+            if Ok and Color then
+                Object:SetValueRGB(Color)
+            end
+        end
+    end
+
+    -- Values of every setting, keyed by its index (same keys as Toggles/Options).
+    function Library:CollectValues(SkipIgnored: boolean?)
+        local Values = {}
+        local function Add(Idx, Object)
+            if SkipIgnored and Library.CloudConfigIgnore[Idx] then
+                return
+            end
+            local Value = ReadValue(Object)
+            if Value ~= nil then
+                Values[tostring(Idx)] = Value
+            end
+        end
+        for Idx, Object in Toggles do
+            Add(Idx, Object)
+        end
+        for Idx, Object in Options do
+            Add(Idx, Object)
+        end
+        return Values
+    end
+
+    function Library:ApplyValues(Values: { [string]: any })
+        for Idx, Value in pairs(Values or {}) do
+            local Object = Toggles[Idx] or Options[Idx]
+            if Object then
+                pcall(WriteValue, Object, Value)
+            end
+        end
+    end
+
+    -- Describe the menu (tabs > groupboxes > elements) for the website, and
+    -- collect label texts and buttons while walking it.
+    local function BuildSchema(Buttons, Labels)
+        local Lookup = IndexLookup()
+        local ButtonCount, LabelCount = 0, 0
+
+        local function Serialize(Elements)
+            local Out = {}
+            local function Push(Item)
+                table.insert(Out, Item)
+            end
+            local function PushAddons(Owner)
+                for _, Addon in ipairs(Owner.Addons or {}) do
+                    local Idx = Lookup[Addon]
+                    if Idx and Addon.Type == "ColorPicker" then
+                        Push({ t = "color", i = Idx, n = Addon.Title or Owner.Text or Idx })
+                    end
+                end
+            end
+            for _, Element in ipairs(Elements or {}) do
+                local Type = Element.Type
+                local Idx = Lookup[Element]
+                if Element.Visible == false then
+                    continue
+                end
+                if Type == "Toggle" and Idx then
+                    local Item = { t = "toggle", i = Idx, n = Element.Text or Idx, risky = Element.Risky or nil }
+                    if Element.Config and Element.Config.Elements and #Element.Config.Elements > 0 then
+                        Item.cfg = Serialize(Element.Config.Elements)
+                    end
+                    Push(Item)
+                    PushAddons(Element)
+                elseif Type == "Slider" and Idx then
+                    Push({
+                        t = "slider",
+                        i = Idx,
+                        n = Element.Text or Idx,
+                        min = Element.Min or 0,
+                        max = Element.Max or 100,
+                        r = Element.Rounding or 0,
+                        suf = Element.Suffix ~= "" and Element.Suffix or nil,
+                    })
+                elseif Type == "Input" and Idx then
+                    Push({ t = "input", i = Idx, n = Element.Text or Idx, num = Element.Numeric or nil })
+                elseif Type == "Dropdown" and Idx then
+                    local Values = {}
+                    for _, Value in ipairs(Element.Values or {}) do
+                        table.insert(Values, tostring(Value))
+                    end
+                    Push({ t = "dropdown", i = Idx, n = Element.Text or Idx, vals = Values, multi = Element.Multi or nil })
+                elseif Type == "Button" then
+                    for _, Button in ipairs({ Element, Element.SubButton }) do
+                        if Button and Button.Func and Button.Visible ~= false then
+                            ButtonCount += 1
+                            local Id = "b" .. ButtonCount
+                            Buttons[Id] = Button
+                            Push({ t = "button", b = Id, n = Button.Text or "Button", risky = Button.Risky or nil })
+                        end
+                    end
+                elseif Type == "Label" then
+                    LabelCount += 1
+                    local Id = "l" .. LabelCount
+                    Labels[Id] = Element
+                    Push({ t = "label", l = Id })
+                    PushAddons(Element)
+                elseif Type == "Divider" then
+                    Push({ t = "divider", n = (Element.Text and Element.Text ~= "") and Element.Text or nil })
+                end
+            end
+            return Out
+        end
+
+        local Tabs = {}
+        for _, Tab in ipairs(Sorted(Library.Tabs)) do
+            -- Groupboxes and tabboxes together, in the order they were made.
+            local Boxes = Sorted(Tab.Groupboxes)
+            for _, Tabbox in ipairs(Sorted(Tab.Tabboxes)) do
+                table.insert(Boxes, Tabbox)
+            end
+            table.sort(Boxes, function(A, B)
+                return (A.Order or 0) < (B.Order or 0)
+            end)
+            local Groups = {}
+            for _, Box in ipairs(Boxes) do
+                if Box.Tabs then
+                    for _, Sub in ipairs(Sorted(Box.Tabs)) do
+                        local Title = Box.Name and (Box.Name .. " / " .. (Sub.Name or "")) or Sub.Name or "Group"
+                        table.insert(Groups, { n = Title, side = Box.Side, els = Serialize(Sub.Elements) })
+                    end
+                else
+                    table.insert(Groups, { n = Box.Name or "Group", side = Box.Side, els = Serialize(Box.Elements) })
+                end
+            end
+            if #Groups > 0 then
+                table.insert(Tabs, { n = Tab.Name or "Tab", groups = Groups })
+            end
+        end
+        return { tabs = Tabs }
+    end
+
+    --// Applying website changes \\--
+    local function RunCommand(Command, Buttons)
+        local Kind = Command.k
+        if Kind == "set" then
+            local Object = Toggles[Command.i] or Options[Command.i]
+            if Object then
+                WriteValue(Object, Command.v)
+            end
+        elseif Kind == "press" then
+            local Button = Buttons[Command.b]
+            if Button and Button.Func and (Command.n == nil or Command.n == Button.Text) then
+                task.spawn(Library.SafeCallback, Library, Button.Func)
+            end
+        elseif Kind == "config" then
+            Library:ApplyValues(Command.v)
+            Library:Notify(Command.n and ("Loaded " .. tostring(Command.n) .. " from the website") or "Config loaded from the website", 4)
+        elseif Kind == "action" then
+            if Command.a == "rejoin" then
+                Library:Notify("Rejoining (requested from the website)", 3)
+                task.wait(0.5)
+                TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+            elseif Command.a == "hop" then
+                Library:Notify("Switching server (requested from the website)", 3)
+                task.wait(0.5)
+                TeleportService:Teleport(game.PlaceId, LocalPlayer)
+            elseif Command.a == "unload" then
+                Library:Unload()
+            end
+        end
+    end
+
+    function Library:StartRemote()
+        if Library.Remote or Library.RemoteEnabled == false or Library.Unloaded then
+            return
+        end
+        local Hb, Token, Base = GetLink()
+        if not Hb or not GetRequest() then
+            return
+        end
+        local Remote = { Buttons = {} }
+        Library.Remote = Remote
+        local SessionId = Hb.sid or HttpService:GenerateGUID(false)
+
+        Library:OnUnload(function()
+            Hb.remote = false
+        end)
+
+        task.spawn(function()
+            local LastSchema, LastState
+            local Failures = 0
+            while not Library.Unloaded do
+                local Buttons, Labels = {}, {}
+                local Ok, Schema = pcall(BuildSchema, Buttons, Labels)
+                if not Ok then
+                    Schema = { tabs = {} }
+                end
+                local LabelTexts = {}
+                for Id, Label in Labels do
+                    LabelTexts[Id] = tostring(Label.Text or "")
+                end
+                local State = { v = Library:CollectValues(false), l = LabelTexts }
+
+                local SchemaJson = HttpService:JSONEncode(Schema)
+                local StateJson = HttpService:JSONEncode(State)
+                local StatsCopy = table.clone(Stats)
+                StatsCopy["Server players"] = #Players:GetPlayers()
+
+                local Body = {
+                    t = Token,
+                    sid = SessionId,
+                    place = game.PlaceId,
+                    uni = game.GameId,
+                    job = game.JobId,
+                    player = LocalPlayer.Name,
+                    stats = StatsCopy,
+                }
+                if SchemaJson ~= LastSchema then
+                    Body.schema = Schema
+                    Body.game = GetGameName()
+                end
+                if StateJson ~= LastState then
+                    Body.state = State
+                end
+
+                local Reply = Post(Base .. "/api/remote/sync", Body)
+                local Wait = 30
+                if Reply then
+                    Failures = 0
+                    Hb.remote = true -- the sync doubles as the live-player heartbeat
+                    LastSchema = SchemaJson
+                    LastState = StateJson
+                    if Reply.needSchema then
+                        LastSchema = nil
+                    end
+                    Remote.Buttons = Buttons
+                    Wait = tonumber(Reply.poll) or 30
+                    local Commands = type(Reply.cmds) == "table" and Reply.cmds or {}
+                    for _, Command in ipairs(Commands) do
+                        pcall(RunCommand, Command, Buttons)
+                    end
+                    if #Commands > 0 then
+                        Wait = math.min(Wait, 0.5) -- report the new values straight back
+                    end
+                else
+                    Failures += 1
+                    Hb.remote = false -- let the plain heartbeat keep the player counted
+                    Wait = math.min(30 * Failures, 120)
+                end
+                task.wait(Wait)
+            end
+            Hb.remote = false
+        end)
+    end
+
+    --// Cloud configs \\--
+    local function Cloud(Op: string, Extra: { [string]: any }?)
+        local _, Token, Base = GetLink()
+        if not Token then
+            return nil, "Run the script through the Crimson Hub loader to use cloud configs."
+        end
+        local Body = { t = Token, op = Op, uni = game.GameId, game = GetGameName() }
+        for K, V in pairs(Extra or {}) do
+            Body[K] = V
+        end
+        return Post(Base .. "/api/remote/configs", Body)
+    end
+
+    function Library:CloudList()
+        local Reply, Err = Cloud("list")
+        if not Reply then
+            return nil, Err
+        end
+        return Reply.configs or {}
+    end
+
+    function Library:CloudSave(Name: string)
+        local Reply, Err = Cloud("save", { name = Name, data = Library:CollectValues(true) })
+        return Reply ~= nil, Err
+    end
+
+    function Library:CloudLoad(Name: string)
+        local Reply, Err = Cloud("get", { name = Name })
+        if not Reply then
+            return false, Err
+        end
+        Library:ApplyValues(Reply.data)
+        return true
+    end
+
+    function Library:CloudDelete(Name: string)
+        local Reply, Err = Cloud("delete", { name = Name })
+        return Reply ~= nil, Err
+    end
+
+    -- Ready-made Cloud Configs section: Library:AddCloudConfigs(SomeGroupbox)
+    function Library:AddCloudConfigs(Groupbox)
+        Groupbox:AddDivider({ Text = "CLOUD CONFIGS", Margin = 1 })
+        local NameBox = Groupbox:AddInput("CloudConfigName", {
+            Text = "Cloud Config Name",
+            Placeholder = "Name this setup...",
+            Finished = false,
+        })
+        local List = Groupbox:AddDropdown("CloudConfigList", {
+            Text = "Your Cloud Configs",
+            Values = {},
+            AllowNull = true,
+        })
+        List:OnChanged(function(Value)
+            if Value then
+                NameBox:SetValue(Value)
+            end
+        end)
+
+        local function Refresh(Quiet)
+            task.spawn(function()
+                local Names, Err = Library:CloudList()
+                if Names then
+                    List:SetValues(Names)
+                elseif not Quiet then
+                    Library:Notify(Err or "Couldn't load cloud configs.", 4)
+                end
+            end)
+        end
+        local function Picked()
+            local Name = List.Value or NameBox.Value
+            if not Name or Name == "" then
+                Library:Notify("Pick or type a config name first.", 3)
+                return nil
+            end
+            return Name
+        end
+
+        Groupbox:AddButton("Save To Cloud", function()
+            local Name = NameBox.Value
+            if not Name or Name == "" then
+                return Library:Notify("Type a name for the config first.", 3)
+            end
+            local Ok, Err = Library:CloudSave(Name)
+            Library:Notify(Ok and ("Saved " .. Name .. " to your account") or (Err or "Couldn't save."), 4)
+            if Ok then
+                Refresh(true)
+            end
+        end)
+        Groupbox:AddButton("Load From Cloud", function()
+            local Name = Picked()
+            if not Name then
+                return
+            end
+            local Ok, Err = Library:CloudLoad(Name)
+            Library:Notify(Ok and ("Loaded " .. Name) or (Err or "Couldn't load."), 4)
+        end)
+        Groupbox:AddButton({
+            Text = "Delete From Cloud",
+            Risky = true,
+            Func = function()
+                local Name = Picked()
+                if not Name then
+                    return
+                end
+                local Ok, Err = Library:CloudDelete(Name)
+                Library:Notify(Ok and ("Deleted " .. Name) or (Err or "Couldn't delete."), 4)
+                if Ok then
+                    List:SetValue(nil)
+                    NameBox:SetValue("")
+                    Refresh(true)
+                end
+            end,
+        })
+        Groupbox:AddButton("Refresh Cloud List", function()
+            Refresh(false)
+        end)
+        Refresh(true)
+    end
+end
+
 return Library
