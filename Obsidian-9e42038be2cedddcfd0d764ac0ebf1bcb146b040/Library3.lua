@@ -3353,30 +3353,42 @@ do
     end
 
     local function AddRowHover(Toggle, Row, Label, Stroke)
+        -- Keep the hover tweens so leaving can cancel them. Otherwise a quick
+        -- pass over the row lets the hover tween finish after the reset and
+        -- leaves the toggle stuck bright.
+        local Active = {}
+        local function Stop()
+            for _, Tween in Active do
+                Tween:Cancel()
+            end
+            table.clear(Active)
+        end
+        local function Play(Object, Goal)
+            local Tween = TweenService:Create(Object, Library.TweenInfo, Goal)
+            table.insert(Active, Tween)
+            Tween:Play()
+        end
+
         Row.MouseEnter:Connect(function()
             if Toggle.Disabled or Library.Unloaded then
                 return
             end
             Toggle.Hovered = true
-            TweenService:Create(Label, Library.TweenInfo, {
-                TextTransparency = Toggle.Value and 0 or 0.15,
-            }):Play()
+            Stop()
+            Play(Label, { TextTransparency = Toggle.Value and 0 or 0.15 })
             if Stroke and not Toggle.Value then
-                TweenService:Create(Stroke, Library.TweenInfo, {
-                    Color = Library:GetLighterColor(Library.Scheme.OutlineColor),
-                }):Play()
+                Play(Stroke, { Color = Library:GetLighterColor(Library.Scheme.OutlineColor) })
             end
         end)
         Row.MouseLeave:Connect(function()
             Toggle.Hovered = false
+            Stop()
             if Library.Unloaded then
                 return
             end
             if Stroke and Toggle.Variant ~= "Switch" then
                 -- checkbox outlines aren't reset by Display(), so restore them here
-                TweenService:Create(Stroke, Library.TweenInfo, {
-                    Color = Library.Scheme.OutlineColor,
-                }):Play()
+                Play(Stroke, { Color = Library.Scheme.OutlineColor })
             end
             if not Toggle.Disabled then
                 Toggle:Display()
