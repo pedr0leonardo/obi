@@ -10327,6 +10327,103 @@ do
         Stats[tostring(Name)] = nil
     end
 
+    --// Live card + catches for the dashboard \\--
+    local LiveCard = nil
+    local PendingEvents = {}
+
+    local function ServerNow()
+        local Ok, T = pcall(function()
+            return workspace:GetServerTimeNow()
+        end)
+        return Ok and T or os.time()
+    end
+
+    -- Mirror an in-game status card on the website, e.g.
+    -- Library:SetLiveCard({
+    --     Title = "Large - Samurai", Image = 1234567, Tags = { "NORMAL", "LARGE (3x)", "SECRET" },
+    --     Highlight = "+$225.00B/s", Sub = "worth $13.50T",
+    --     Countdown = { Seconds = 2.4, Total = 5, Label = "Next snipe in" }, Right = "23 in range",
+    --     Stats = { { "Snipes", 11 }, { "Best", "$1.50T/s", Color3.fromRGB(255, 200, 40) }, { "New", 8 }, { "Session", "4m 50s" } },
+    --     Footer = "Stages: Any · Rarity: Any · Animals: Any",
+    -- })
+    function Library:SetLiveCard(Info)
+        if type(Info) ~= "table" then
+            LiveCard = nil
+            return
+        end
+        local function Hex(C)
+            return typeof(C) == "Color3" and ("#" .. C:ToHex()) or (type(C) == "string" and C or nil)
+        end
+        local Card = {
+            title = tostring(Info.Title or Info.title or ""),
+            image = Info.Image or Info.image,
+            tags = Info.Tags or Info.tags,
+            highlight = Info.Highlight or Info.highlight,
+            highlightColor = Hex(Info.HighlightColor or Info.highlightColor),
+            sub = Info.Sub or Info.sub,
+            progress = Info.Progress or Info.progress,
+            progressLabel = Info.ProgressLabel or Info.progressLabel,
+            right = Info.Right or Info.right,
+            footer = Info.Footer or Info.footer,
+        }
+        local Countdown = Info.Countdown or Info.countdown
+        if type(Countdown) == "table" and tonumber(Countdown.Seconds or Countdown.seconds) then
+            Card.countdown = {
+                endsAt = ServerNow() + tonumber(Countdown.Seconds or Countdown.seconds),
+                total = tonumber(Countdown.Total or Countdown.total),
+                label = Countdown.Label or Countdown.label,
+            }
+        end
+        local StatsIn = Info.Stats or Info.stats
+        if type(StatsIn) == "table" then
+            Card.stats = {}
+            for _, S in ipairs(StatsIn) do
+                if type(S) == "table" then
+                    table.insert(Card.stats, {
+                        label = tostring(S[1] or S.Label or S.label),
+                        value = tostring(S[2] or S.Value or S.value),
+                        color = Hex(S[3] or S.Color or S.color),
+                    })
+                end
+            end
+        end
+        LiveCard = Card
+    end
+
+    function Library:ClearLiveCard()
+        LiveCard = nil
+    end
+
+    -- Record a catch for the website's Recent / Best / Rarest lists, e.g.
+    -- Library:LogCatch({ Name = "Large - Samurai", Rarity = "Secret", Value = 13.5e12, ValueText = "$13.50T",
+    --                    Extra = "+$225.00B/s", Image = 1234567, Tags = { "NORMAL", "LARGE (3x)" } })
+    -- Rank (optional number) sorts rarities the game names differently; higher = rarer.
+    function Library:LogCatch(Info)
+        if type(Info) ~= "table" then
+            return
+        end
+        local Name = Info.Name or Info.name
+        if not Name then
+            return
+        end
+        local Extra = Info.ExtraColor or Info.extraColor
+        table.insert(PendingEvents, {
+            kind = "catch",
+            name = tostring(Name),
+            rarity = Info.Rarity or Info.rarity,
+            rank = tonumber(Info.Rank or Info.rank),
+            value = tonumber(Info.Value or Info.value),
+            valueText = Info.ValueText or Info.valueText,
+            extra = Info.Extra or Info.extra,
+            extraColor = typeof(Extra) == "Color3" and ("#" .. Extra:ToHex()) or Extra,
+            image = Info.Image or Info.image,
+            tags = Info.Tags or Info.tags,
+        })
+        while #PendingEvents > 100 do
+            table.remove(PendingEvents, 1)
+        end
+    end
+
     local function GetRequest()
         local Env = getgenv and getgenv() or _G
         return (Env.syn and Env.syn.request)
@@ -10649,7 +10746,7 @@ do
         end)
 
         task.spawn(function()
-            local LastSchema, LastState
+            local LastSchema, LastState, LastCard
             local Failures = 0
             while not Library.Unloaded do
                 local Buttons, Labels = {}, {}
@@ -10684,6 +10781,19 @@ do
                 if StateJson ~= LastState then
                     Body.state = State
                 end
+                local CardJson = LiveCard and HttpService:JSONEncode(LiveCard) or "null"
+                if CardJson ~= LastCard then
+                    if LiveCard then
+                        Body.card = LiveCard
+                    else
+                        Body.clearCard = true
+                    end
+                end
+                local Sending = PendingEvents
+                if #Sending > 0 then
+                    PendingEvents = {}
+                    Body.events = Sending
+                end
 
                 local Reply = Post(Base .. "/api/remote/sync", Body)
                 local Wait = 30
@@ -10692,6 +10802,7 @@ do
                     Hb.remote = true -- the sync doubles as the live-player heartbeat
                     LastSchema = SchemaJson
                     LastState = StateJson
+                    LastCard = CardJson
                     if Reply.needSchema then
                         LastSchema = nil
                     end
@@ -10706,6 +10817,12 @@ do
                     end
                 else
                     Failures += 1
+                    if Body.events then
+                        -- try these catches again on the next sync
+                        for I = #Body.events, 1, -1 do
+                            table.insert(PendingEvents, 1, Body.events[I])
+                        end
+                    end
                     if not Library.Unloaded then
                         Hb.remote = false -- let the plain heartbeat keep the player counted
                     end
