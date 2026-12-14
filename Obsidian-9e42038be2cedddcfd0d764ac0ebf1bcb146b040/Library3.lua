@@ -9314,7 +9314,11 @@ function Library:CreateWindow(WindowInfo)
                 Cursor.Visible = Library.ShowCustomCursor
 
                 if not (Library.Toggled and ScreenGui and ScreenGui.Parent) then
-                    UserInputService.MouseIconEnabled = OldMouseIconEnabled
+                    -- Always hand the mouse cursor back on close. Restoring the value we
+                    -- captured when the menu opened could re-hide it, because the game may
+                    -- have had the cursor hidden at that instant (e.g. mid auto-farm with the
+                    -- camera parked) -- which is what made the cursor vanish "sometimes".
+                    UserInputService.MouseIconEnabled = true
                     Cursor.Visible = false
                     RunService:UnbindFromRenderStep(ShowCursorBinding)
                 end
